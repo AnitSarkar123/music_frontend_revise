@@ -4,5 +4,6 @@
     "cSpell.words": [
         "daveyplate"
     ],
-    "prisma.pinToPrisma6": true
+    "prisma.pinToPrisma6": true,
+    "compilets.autoStart": true
 }

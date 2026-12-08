@@ -43,6 +43,7 @@ model Song {
   instrumental Boolean @default(false)
   prompt String?
   lyrics String?
+  sourceImageUrl String?
   fullDescribedSong String?
   describedLyrics String?
   guidanceScale Float?

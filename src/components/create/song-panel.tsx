@@ -1,14 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import Image from "next/image";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { Textarea } from "../ui/textarea";
 import { Button } from "../ui/button";
-import { Loader2, Music, Plus } from "lucide-react";
+import { Loader2, Music, Plus, X } from "lucide-react";
 import { Switch } from "../ui/switch";
 import { Badge } from "../ui/badge";
 import { toast } from "sonner";
 import { generateSong, type GenerateRequest } from "~/actions/generation";
+import { captionImageForMusic } from "~/actions/image-captioning";
 import {
   Select,
   SelectContent,
@@ -37,7 +39,7 @@ const styleTags = [
 ];
 
 export function SongPanel() {
-  const [mode, setMode] = useState<"simple" | "custom">("simple");
+  const [mode, setMode] = useState<"simple" | "custom" | "image">("simple");
   const [description, setDescription] = useState("");
   const [instrumental, setInstrumental] = useState(false);
   const [lyricsMode, setLyricsMode] = useState<"write" | "auto">("write");
@@ -45,6 +47,10 @@ export function SongPanel() {
   const [styleInput, setStyleInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [language, setLanguage] = useState<"english" | "bengali" | "hindi">("english");
+  const [sourceImageUrl, setSourceImageUrl] = useState<string | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isLanguageOption = (
     value: string,
@@ -94,6 +100,56 @@ export function SongPanel() {
     }
   };
 
+  const handleImageSelect = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please select an image file.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Image must be 10MB or smaller.");
+      return;
+    }
+
+    setIsUploadingImage(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const response = await fetch("/api/upload/image", {
+        method: "POST",
+        body: formData,
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        url?: string;
+        error?: string;
+      };
+
+      if (!response.ok || !data.url) {
+        toast.error(data.error ?? "Failed to upload image.");
+        return;
+      }
+
+      setSourceImageUrl(data.url);
+      setImagePreview(data.url);
+      toast.success("Image uploaded. The song will be created from it.");
+    } catch {
+      toast.error("Failed to upload image.");
+    } finally {
+      setIsUploadingImage(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const removeImage = () => {
+    setSourceImageUrl(null);
+    setImagePreview(null);
+  };
+
   const handleCreate = async () => {
     if (mode === "simple" && !description.trim()) {
       toast.error("Please describe your song before creating.");
@@ -103,46 +159,66 @@ export function SongPanel() {
       toast.error("Please add some styles for your song.");
       return;
     }
-
-    // Generate song
-    let requestBody: GenerateRequest;
-
-    if (mode === "simple") {
-      requestBody = {
-        fullDescribedSong: appendLanguageToText(description),
-        instrumental,
-        language,
-        engine: language === "english" ? "acestep" : "heartlib",
-      };
-    } else {
-      const prompt = styleInput;
-      if (lyricsMode === "write") {
-        requestBody = {
-          prompt,
-          lyrics,
-          instrumental,
-          language,
-          engine: language === "english" ? "acestep" : "heartlib",
-        };
-      } else {
-        requestBody = {
-          prompt,
-          describedLyrics: appendLanguageToText(lyrics),
-          instrumental,
-          language,
-          engine: language === "english" ? "acestep" : "heartlib",
-        };
-      }
+    const selectedImageUrl = sourceImageUrl;
+    if (mode === "image" && !selectedImageUrl) {
+      toast.error("Please upload an image first.");
+      return;
     }
-
     try {
       setLoading(true);
+      let requestBody: GenerateRequest;
+
+      if (mode === "image") {
+        if (!selectedImageUrl) return;
+        const caption = await captionImageForMusic(
+          selectedImageUrl,
+          language,
+        );
+        requestBody = {
+          sourceImageUrl: selectedImageUrl,
+          imageCaption: appendLanguageToText(caption),
+          instrumental,
+          language,
+          engine: "heartlib",
+        };
+      } else if (mode === "simple") {
+        requestBody = {
+          fullDescribedSong: appendLanguageToText(description),
+          instrumental,
+          language,
+          engine: "heartlib",
+        };
+      } else {
+        const prompt = styleInput;
+        if (lyricsMode === "write") {
+          requestBody = {
+            prompt,
+            lyrics,
+            instrumental,
+            language,
+            engine: "heartlib",
+          };
+        } else {
+          requestBody = {
+            prompt,
+            describedLyrics: appendLanguageToText(lyrics),
+            instrumental,
+            language,
+            engine: "heartlib",
+          };
+        }
+      }
+
       await generateSong(requestBody);
       setDescription("");
       setLyrics("");
       setStyleInput("");
-    } catch {
-      toast.error("Failed to generate song");
+      setSourceImageUrl(null);
+      setImagePreview(null);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to generate song",
+      );
     } finally {
       setLoading(false);
     }
@@ -152,7 +228,7 @@ export function SongPanel() {
     <div className="bg-muted/30 flex w-full flex-col border-r lg:w-80">
       <div className="flex-1 overflow-y-auto p-4">
         <div className="mb-6 flex flex-col gap-3">
-          <label className="text-sm font-medium">Music Engine</label>
+          <label className="text-sm font-medium">Language</label>
           <Select
             value={language}
             onValueChange={(value) => {
@@ -172,11 +248,14 @@ export function SongPanel() {
 
         <Tabs
           value={mode}
-          onValueChange={(value) => setMode(value as "simple" | "custom")}
+          onValueChange={(value) =>
+            setMode(value as "simple" | "custom" | "image")
+          }
         >
           <TabsList className="w-full">
             <TabsTrigger value="simple">Simple</TabsTrigger>
             <TabsTrigger value="custom">Custom</TabsTrigger>
+            <TabsTrigger value="image">Image</TabsTrigger>
           </TabsList>
 
           <TabsContent value="simple" className="mt-6 space-y-6">
@@ -302,6 +381,65 @@ export function SongPanel() {
                   ))}
                 </div>
               </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="image" className="mt-6 space-y-6">
+            <div className="flex flex-col gap-3">
+              <label className="text-sm font-medium">Upload an image</label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleImageSelect}
+                className="hidden"
+              />
+              {imagePreview ? (
+                <div className="relative overflow-hidden rounded-md border">
+                  <Image
+                    src={imagePreview}
+                    alt="Source image preview"
+                    width={288}
+                    height={288}
+                    className="h-auto w-full object-cover"
+                  />
+                  <Button
+                    variant="destructive"
+                    size="icon"
+                    className="absolute right-2 top-2 h-7 w-7"
+                    onClick={removeImage}
+                    aria-label="Remove image"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  variant="outline"
+                  className="h-24 w-full flex-col gap-1"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploadingImage}
+                >
+                  {isUploadingImage ? (
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  ) : (
+                    <Plus className="h-5 w-5" />
+                  )}
+                  {isUploadingImage ? "Uploading..." : "Choose an image"}
+                </Button>
+              )}
+              <p className="text-muted-foreground text-xs">
+                Your VLM creates a music prompt from the image. HeartLib then
+                generates the song from that prompt.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium">Instrumental</label>
+              <Switch
+                checked={instrumental}
+                onCheckedChange={setInstrumental}
+              />
             </div>
           </TabsContent>
         </Tabs>

@@ -34,10 +34,17 @@ export const env = createEnv({
     GENERATE_FROM_DESCRIBED_LYRICS: z.string().url(),
     GENERATE_WITH_LYRICS: z.string().url(),
 
+    // Image-to-music endpoints (HeartLib - default)
+    GENERATE_FROM_IMAGE: z.string().url().optional(),
+    IMAGE_CAPTION_BASE_URL: z.string().url().optional(),
+    IMAGE_CAPTION_MODEL: z.string().optional(),
+    IMAGE_CAPTION_API_KEY: z.string().min(1).optional(),
+
     // ACE-Step backend endpoints
     ACESTEP_GENERATE_FROM_DESCRIPTION: z.string().url().optional(),
     ACESTEP_GENERATE_FROM_DESCRIBED_LYRICS: z.string().url().optional(),
     ACESTEP_GENERATE_WITH_LYRICS: z.string().url().optional(),
+    ACESTEP_GENERATE_FROM_IMAGE: z.string().url().optional(),
 
     // Optional external tokens
     POLAR_ACCESS_TOKEN: z.string().optional(),
@@ -78,13 +85,24 @@ export const env = createEnv({
     AWS_REGION: process.env.AWS_REGION,
     S3_BUCKET_NAME: process.env.S3_BUCKET_NAME,
 
-    GENERATE_FROM_DESCRIPTION: process.env.GENERATE_FROM_DESCRIPTION_HERTLIB,
-    GENERATE_FROM_DESCRIBED_LYRICS: process.env.GENERATE_FROM_DESCRIBED_LYRICS_HERTLIB,
-    GENERATE_WITH_LYRICS: process.env.GENERATE_WITH_LYRICS_HERTLIB,
+    // Support both the plain names and the legacy *_HERTLIB / *_ACESTEP suffixed names
+    GENERATE_FROM_DESCRIPTION:
+      process.env.GENERATE_FROM_DESCRIPTION_HERTLIB ?? process.env.GENERATE_FROM_DESCRIPTION,
+    GENERATE_FROM_DESCRIBED_LYRICS:
+      process.env.GENERATE_FROM_DESCRIBED_LYRICS_HERTLIB ?? process.env.GENERATE_FROM_DESCRIBED_LYRICS,
+    GENERATE_WITH_LYRICS:
+      process.env.GENERATE_WITH_LYRICS_HERTLIB ?? process.env.GENERATE_WITH_LYRICS,
+
+    GENERATE_FROM_IMAGE:
+      process.env.GENERATE_FROM_IMAGE_HERTLIB ?? process.env.GENERATE_FROM_IMAGE,
+    IMAGE_CAPTION_BASE_URL: process.env.IMAGE_CAPTION_BASE_URL,
+    IMAGE_CAPTION_MODEL: process.env.IMAGE_CAPTION_MODEL,
+    IMAGE_CAPTION_API_KEY: process.env.IMAGE_CAPTION_API_KEY,
 
     ACESTEP_GENERATE_FROM_DESCRIPTION: process.env.GENERATE_FROM_DESCRIPTION_ACESTEP,
     ACESTEP_GENERATE_FROM_DESCRIBED_LYRICS: process.env.GENERATE_FROM_DESCRIBED_LYRICS_ACESTEP,
     ACESTEP_GENERATE_WITH_LYRICS: process.env.GENERATE_WITH_LYRICS_ACESTEP,
+    ACESTEP_GENERATE_FROM_IMAGE: process.env.GENERATE_FROM_IMAGE_ACESTEP,
 
     POLAR_ACCESS_TOKEN: process.env.POLAR_ACCESS_TOKEN,
     POLAR_WEBHOOK_SECRET: process.env.POLAR_WEBHOOK_SECRET,

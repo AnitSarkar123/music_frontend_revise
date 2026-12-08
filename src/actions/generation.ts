@@ -44,7 +44,9 @@ export interface GenerateRequest {
   prompt?: string;
   lyrics?: string;
   fullDescribedSong?: string;
+  imageCaption?: string;
   describedLyrics?: string;
+  sourceImageUrl?: string;
   instrumental?: boolean;
   language?: "english" | "bengali" | "hindi";
   engine?: "acestep" | "heartlib";
@@ -74,10 +76,11 @@ export async function queueSong(
   if (!user || user.credits < 2) {
     throw new Error("Insufficient credits. You need at least 2 credits to generate a song.");
   }
-  let title =
-    generateRequest.fullDescribedSong ??
-    generateRequest.describedLyrics ??
-    "Untitled";
+  let title = generateRequest.sourceImageUrl
+    ? "Image Song"
+    : (generateRequest.fullDescribedSong ??
+      generateRequest.describedLyrics ??
+      "Untitled");
 
   if (title.length > 0) title = title.charAt(0).toUpperCase() + title.slice(1);
 
@@ -87,8 +90,10 @@ export async function queueSong(
       title,
       prompt: generateRequest.prompt,
       lyrics: generateRequest.lyrics,
+      sourceImageUrl: generateRequest.sourceImageUrl ?? null,
       describedLyrics: generateRequest.describedLyrics,
-      fullDescribedSong: generateRequest.fullDescribedSong,
+      fullDescribedSong:
+        generateRequest.imageCaption ?? generateRequest.fullDescribedSong,
       instrumental: generateRequest.instrumental ?? false,
       guidanceScale, 
       audioDuration: 120,
@@ -529,7 +534,8 @@ async function callModalBackend(
     prompt: generateRequest.prompt,
     lyrics: generateRequest.lyrics,
     described_lyrics: generateRequest.describedLyrics,
-    full_described_song: generateRequest.fullDescribedSong,
+    full_described_song:
+      generateRequest.imageCaption ?? generateRequest.fullDescribedSong,
     instrumental: !!generateRequest.instrumental,
     guidance_scale: guidanceScale,
     audio_duration: 180,
@@ -537,11 +543,25 @@ async function callModalBackend(
     infer_step: 60,
   };
 
+  // Image-to-music payload additions
+  if (generateRequest.sourceImageUrl && !generateRequest.imageCaption) {
+    payload.image_url = generateRequest.sourceImageUrl;
+    payload.language = generateRequest.language ?? "english";
+  }
+
   // Determine engine and endpoint
   const engine = generateRequest.engine ?? "heartlib";
+  const isDirectImageRequest =
+    !!generateRequest.sourceImageUrl && !generateRequest.imageCaption;
   
   let endpoint = "";
-  if (engine === "acestep") {
+  if (isDirectImageRequest) {
+    // Image-to-music: dedicated captioning + generation endpoint
+    endpoint =
+      engine === "acestep"
+        ? env.ACESTEP_GENERATE_FROM_IMAGE ?? ""
+        : env.GENERATE_FROM_IMAGE ?? "";
+  } else if (engine === "acestep") {
     // For ACE-Step, use the appropriate endpoint based on the input type
     if (generateRequest.fullDescribedSong) {
       endpoint = env.ACESTEP_GENERATE_FROM_DESCRIPTION ?? "";
@@ -552,7 +572,7 @@ async function callModalBackend(
     }
   } else {
     // For HeartLib (default), use existing endpoints
-    if (generateRequest.fullDescribedSong) {
+    if (generateRequest.imageCaption || generateRequest.fullDescribedSong) {
       endpoint = env.GENERATE_FROM_DESCRIPTION;
     } else if (generateRequest.describedLyrics) {
       endpoint = env.GENERATE_FROM_DESCRIBED_LYRICS;

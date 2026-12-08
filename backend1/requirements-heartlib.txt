@@ -1,0 +1,14 @@
+transformers
+diffusers
+torch
+torchaudio
+torchcodec
+pydantic
+boto3
+cloudinary
+scipy
+librosa
+soundfile
+accelerate
+fastapi[standard]
+qwen-vl-utils
